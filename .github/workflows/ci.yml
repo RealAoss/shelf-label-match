@@ -1,0 +1,19 @@
+name: Verify shelf audit
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Kotlin compiler
+        run: |
+          curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.4.21/kotlin-compiler-2.4.21.zip -o /tmp/compiler.zip
+          echo "7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd  /tmp/compiler.zip" | sha256sum -c -
+          unzip -q /tmp/compiler.zip -d /tmp/shelf-tools
+      - run: /tmp/shelf-tools/kotlinc/bin/kotlinc src/ShelfLabel.kt -include-runtime -d shelf-label-match.jar
+      - run: /tmp/shelf-tools/kotlinc/bin/kotlinc -cp shelf-label-match.jar tests/Check.kt -d checks.jar
+      - run: java -cp shelf-label-match.jar:checks.jar CheckKt
