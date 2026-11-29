@@ -1,6 +1,7 @@
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.math.BigDecimal
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -53,17 +54,23 @@ fun csvRow(line: String): List<String> {
 
 fun catalog(path: Path): Map<String, Product> {
     val products = mutableMapOf<String, Product>()
-    Files.newBufferedReader(path).use { reader ->
-        require(reader.readLine()?.removePrefix("\uFEFF") == "barcode,name,price") { "Expected barcode,name,price header" }
-        reader.lineSequence().forEachIndexed { index, line ->
-            try {
-                val cols = csvRow(line)
-                require(cols.size == 3 && cols[0].isNotBlank() && cols[1].isNotBlank()) { "Expected barcode, name and price" }
-                val key = cols[0].trim()
-                require(key !in products) { "Duplicate barcode" }
-                products[key] = Product(cols[1], amount(cols[2]))
-            } catch (e: IllegalArgumentException) { throw IllegalArgumentException("Line ${index + 2}: ${e.message}") }
+    try {
+        Files.newBufferedReader(path).use { reader ->
+            require(reader.readLine()?.removePrefix("\uFEFF") == "barcode,name,price") { "Expected barcode,name,price header" }
+            reader.lineSequence().forEachIndexed { index, line ->
+                if (line.isBlank()) return@forEachIndexed
+                try {
+                    val cols = csvRow(line)
+                    require(cols.size == 3 && cols[0].isNotBlank() && cols[1].isNotBlank()) { "Expected barcode, name and price" }
+                    val key = cols[0].trim()
+                    require(key !in products) { "Duplicate barcode" }
+                    products[key] = Product(cols[1], amount(cols[2]))
+                } catch (e: IllegalArgumentException) { throw IllegalArgumentException("Line ${index + 2}: ${e.message}") }
+            }
         }
+    } catch (e: CharacterCodingException) {
+        // Covers MalformedInputException from ANSI/Windows-1252 files saved by Excel.
+        throw IllegalArgumentException("Save the CSV as UTF-8 (in Excel: Save As > CSV UTF-8).")
     }
     require(products.isNotEmpty()) { "Catalog is empty" }
     return products

@@ -14,6 +14,10 @@ fun main() {
         check(runCatching { exportIssues(report, scans) }.isFailure)
         Files.writeString(path, "barcode,name,price\n001,A,2\n001,B,3\n")
         check(runCatching { catalog(path) }.isFailure)
+        Files.writeString(path, "barcode,name,price\n\n001,A,2\n  \n002,B,3\n")
+        check(catalog(path).keys == setOf("001", "002"))
+        Files.write(path, "barcode,name,price\n001,Caf".toByteArray() + byteArrayOf(0xE9.toByte()) + ",2\n".toByteArray())
+        check(runCatching { catalog(path) }.exceptionOrNull()?.message?.contains("UTF-8") == true)
         println("Catalog, scan and report checks passed.")
     } finally { tmp.toFile().deleteRecursively() }
 }
